@@ -1,0 +1,11 @@
+{
+  "name": "etiquetagem",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Divide etiqueta de envio + DACE em duas etiquetas para impressora térmica. 100% no navegador.",
+  "scripts": {
+    "vendor": "node scripts/vendor.js",
+    "dev": "npx http-server public -p 8123 -c-1"
+  },
+  "dependencies": { "pdf-lib": "^1.17.1", "pdfjs-dist": "^6.5.438" }
+}

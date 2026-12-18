@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etiquetagem — divide etiqueta em duas para impressora térmica</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1b1f24; --mut:#6b7280; --line:#e2e5ea; --acc:#2563eb; --acc2:#1d4ed8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 24px 4px; }
+  h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; color:var(--mut); }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:20px; padding:20px 24px 40px; align-items:start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .card h2 { margin:0 0 12px; font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); }
+  #drop { border:2px dashed #b8c0cc; border-radius:12px; padding:28px 12px; text-align:center; cursor:pointer; transition:.15s; }
+  #drop.over, #drop:hover { border-color:var(--acc); background:#eff4ff; }
+  #drop b { display:block; font-size:16px; }
+  #drop span { color:var(--mut); font-size:13px; }
+  label { display:block; margin:12px 0 4px; font-weight:600; font-size:13px; }
+  select, input[type=number] { width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  input[type=range] { width:100%; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+  .hint { color:var(--mut); font-size:12px; margin-top:2px; }
+  .chk { display:flex; gap:8px; align-items:center; font-weight:500; margin-top:12px; }
+  .chk input { width:auto; }
+  button { font:inherit; font-weight:600; padding:12px 14px; border-radius:10px; border:1px solid var(--line); background:#fff; cursor:pointer; width:100%; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-size:16px; padding:14px; }
+  button.primary:hover { background:var(--acc2); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .btns { display:grid; gap:8px; margin-top:16px; }
+  #adjust { position:relative; display:none; margin-bottom:16px; }
+  #adjust canvas { width:100%; max-height:420px; object-fit:contain; display:block; background:#fff; border:1px solid var(--line); border-radius:8px; }
+  #previews { display:flex; flex-wrap:wrap; gap:16px; }
+  .pv { text-align:center; }
+  .pv .cap { font-size:12px; color:var(--mut); margin-bottom:4px; }
+  .pv canvas { background:#fff; border:1px solid #c9ced6; box-shadow:0 1px 4px rgba(0,0,0,.12); max-width:100%; height:auto; }
+  #empty { color:var(--mut); text-align:center; padding:40px 0; }
+  #msg { font-size:13px; margin-top:10px; color:#b45309; min-height:18px; }
+  .priv { font-size:12px; color:var(--mut); margin-top:14px; border-top:1px solid var(--line); padding-top:10px; }
+
+  /* ---------- impressão ---------- */
+  #printArea { display:none; }
+  @media print {
+    body > *:not(#printArea) { display:none !important; }
+    body { background:#fff; }
+    #printArea { display:block; }
+    .sheet { page-break-after:always; break-after:page; overflow:hidden; }
+    .sheet:last-child { page-break-after:auto; break-after:auto; }
+    .sheet canvas { width:100%; height:100%; display:block; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Etiquetagem</h1>
+  <p>Suba a etiqueta (PDF ou imagem) que vem com a etiqueta de envio + DACE juntas. A ferramenta separa em <b>duas etiquetas</b>, uma por página, no tamanho da sua impressora térmica.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1 · Etiqueta</h2>
+    <div id="drop" tabindex="0">
+      <b>Clique ou arraste o arquivo aqui</b>
+      <span>PDF, PNG ou JPG · também funciona com Ctrl+V</span>
+    </div>
+    <input id="file" type="file" accept="application/pdf,image/*" hidden>
+
+    <h2 style="margin-top:20px">2 · Ajustes</h2>
+    <label for="size">Tamanho do papel da impressora</label>
+    <select id="size">
+      <option value="100x150" selected>100 × 150 mm (padrão envio)</option>
+      <option value="100x100">100 × 100 mm</option>
+      <option value="80x100">80 × 100 mm</option>
+      <option value="a6">A6 · 105 × 148 mm</option>
+      <option value="a4">A4 · 210 × 297 mm</option>
+      <option value="custom">Personalizado…</option>
+    </select>
+    <div class="row" id="customRow" style="display:none;margin-top:8px">
+      <input id="cw" type="number" min="20" value="100" aria-label="Largura mm">
+      <input id="ch" type="number" min="20" value="150" aria-label="Altura mm">
+    </div>
+
+    <label for="split">Ponto de corte entre as duas etiquetas: <span id="splitVal"></span></label>
+    <input id="split" type="range" min="0" max="1000" value="500" disabled>
+    <div class="hint">Detectado automaticamente. Se precisar, ajuste vendo a linha vermelha.</div>
+
+    <label for="margin">Margem interna (mm)</label>
+    <input id="margin" type="number" min="0" max="20" step="0.5" value="2">
+
+    <label class="chk"><input type="checkbox" id="fill" checked> Ampliar para ocupar a folha toda</label>
+    <label class="chk"><input type="checkbox" id="swap"> Inverter ordem (DACE primeiro)</label>
+
+    <div class="btns">
+      <button class="primary" id="print" disabled>🖨️ Imprimir as 2 etiquetas</button>
+      <button id="download" disabled>⬇️ Baixar PDF com 2 páginas</button>
+    </div>
+    <div id="msg"></div>
+    <div class="priv">🔒 Nada é enviado nem guardado. O arquivo é processado só no seu navegador e some ao imprimir, baixar ou atualizar a página.</div>
+  </section>
+
+  <section class="card">
+    <h2>Resultado</h2>
+    <div id="adjust"><canvas id="srcCanvas"></canvas></div>
+    <div id="empty">Suba uma etiqueta para ver o resultado aqui.</div>
+    <div id="previews"></div>
+    <div class="hint" style="margin-top:12px" id="tip" hidden>Na janela de impressão: escolha a impressora de etiquetas, escala <b>100%</b>, margens <b>nenhuma</b> e confira se o papel é o mesmo tamanho escolhido ao lado.</div>
+  </section>
+</main>
+
+<div id="printArea"></div>
+
+<script src="vendor/pdf-lib.min.js"></script>
+<script type="module">
+import * as pdfjs from './vendor/pdf.min.mjs';
+pdfjs.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
+const PDFOpts = { standardFontDataUrl: './vendor/standard_fonts/', wasmUrl: './vendor/wasm/' };
+const { PDFDocument } = PDFLib;
+const $ = id => document.getElementById(id);
+const MM = 72 / 25.4;
+
+const S = { srcBytes:null, name:'etiqueta', bbox:null, pageW:0, pageH:0, splitY:0, srcImg:null };
+let outBytes = null, renderTimer = null;
+
+/* ---------- entrada ---------- */
+const drop = $('drop'), fileIn = $('file');
+drop.onclick = () => fileIn.click();
+drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') fileIn.click(); };
+fileIn.onchange = () => fileIn.files[0] && load(fileIn.files[0]);
+['dragover','dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+document.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) load(f); });
+document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])][0]; if (f) load(f); });
+
+function msg(t) { $('msg').textContent = t || ''; }
+
+async function load(file) {
+  msg('');
+  try {
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    if (!isPdf) bytes = await imageToPdf(file);
+    S.name = file.name.replace(/\.[^.]+$/, '') || 'etiqueta';
+    S.srcBytes = bytes;
+    await analyze();
+    await build();
+  } catch (err) {
+    console.error(err);
+    msg('Não consegui ler esse arquivo. Tente outro PDF ou imagem.');
+  }
+}
+
+async function imageToPdf(file) {
+  // passa por canvas para aceitar qualquer formato de imagem (png/jpg/webp...)
+  const bmp = await createImageBitmap(file);
+  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(bmp,0,0);
+  const png = await new Promise(r => c.toBlob(r, 'image/png'));
+  const doc = await PDFDocument.create();
+  const img = await doc.embedPng(new Uint8Array(await png.arrayBuffer()));
+  const w = bmp.width * 0.75, h = bmp.height * 0.75; // ~96dpi
+  const p = doc.addPage([w, h]); p.drawImage(img, { x:0, y:0, width:w, height:h });
+  return await doc.save();
+}
+
+/* ---------- análise: área do conteúdo + ponto de corte ---------- */
+async function analyze() {
+  const pdf = await pdfjs.getDocument({ data: S.srcBytes.slice(), ...PDFOpts }).promise;
+  const page = await pdf.getPage(1);
+  const vp = page.getViewport({ scale: 2 });
+  const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0,0,c.width,c.height);
+  await page.render({ canvasContext: ctx, canvas: c, viewport: vp }).promise;
+  const { data, width: W, height: H } = ctx.getImageData(0,0,c.width,c.height);
+  const dark = (x,y) => { const i = (y*W+x)*4; return data[i+3] > 40 && (data[i]+data[i+1]+data[i+2]) < 690; };
+
+  // bounding box do conteúdo
+  let x0=W, y0=H, x1=-1, y1=-1;
+  const rowDark = new Int32Array(H);
+  for (let y=0; y<H; y++) for (let x=0; x<W; x++) if (dark(x,y)) {
+    rowDark[y]++; if (x<x0) x0=x; if (x>x1) x1=x; if (y<y0) y0=y; if (y>y1) y1=y;
+  }
+  if (x1 < 0) throw new Error('página vazia');
+  const bw = x1-x0+1;
+  const pad = 4;
+  x0 = Math.max(0,x0-pad); y0 = Math.max(0,y0-pad); x1 = Math.min(W-1,x1+pad); y1 = Math.min(H-1,y1+pad);
+
+  // linhas horizontais que cruzam (quase) toda a largura = divisórias/bordas
+  const rules = [];
+  for (let y=y0; y<=y1; y++) if (rowDark[y] > bw*0.9) rules.push(y);
+
+  // ponto de corte: borda logo acima do cabeçalho "DECLARAÇÃO AUXILIAR DE CONTEÚDO" (DACE)
+  let split = null;
+  try {
+    const tc = await page.getTextContent();
+    const hit = tc.items.find(it => /DECLARA[ÇC]/i.test(it.str));
+    if (hit) {
+      const ty = (vp.height - hit.transform[5] * 2) ; // baseline em px do canvas
+      const above = rules.filter(y => y < ty - 4);
+      if (above.length) split = above[above.length-1];
+    }
+  } catch {}
+  if (split == null) {
+    // sem texto: tenta a divisória mais próxima de 2/3 da altura; senão 66%
+    const mid = y0 + (y1-y0)*0.66;
+    split = rules.length ? rules.reduce((a,b) => Math.abs(b-mid) < Math.abs(a-mid) ? b : a) : Math.round(mid);
+  }
+
+  S.k = 2; // px por pt na análise
+  S.pageW = vp.width / 2; S.pageH = vp.height / 2;
+  S.bbox = { x0, y0, x1, y1 };       // em px (escala 2)
+  S.splitY = split;
+  const sl = $('split');
+  sl.disabled = false;
+  sl.dataset.y0 = y0; sl.dataset.y1 = y1;
+  sl.value = Math.round((split - y0) / (y1 - y0) * 1000);
+  S.srcImg = c;
+  drawAdjust();
+  $('adjust').style.display = 'block';
+}
+
+function splitFromSlider() {
+  const sl = $('split'); const y0 = +sl.dataset.y0, y1 = +sl.dataset.y1;
+  return y0 + (y1 - y0) * (sl.value / 1000);
+}
+
+function drawAdjust() {
+  const c = $('srcCanvas'), b = S.bbox;
+  const w = b.x1-b.x0+1, h = b.y1-b.y0+1;
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(S.srcImg, b.x0, b.y0, w, h, 0, 0, w, h);
+  const y = splitFromSlider() - b.y0;
+  g.strokeStyle = '#e11d48'; g.lineWidth = Math.max(2, h/400); g.setLineDash([12,8]);
+  g.beginPath(); g.moveTo(0,y); g.lineTo(w,y); g.stroke();
+  $('splitVal').textContent = Math.round(y / h * 100) + '%';
+}
+
+/* ---------- monta PDF de saída (vetorial, 2 páginas) ---------- */
+function paperMM() {
+  const v = $('size').value;
+  if (v === 'custom') return [Math.max(20,+$('cw').value||100), Math.max(20,+$('ch').value||150)];
+  if (v === 'a6') return [105,148];
+  if (v === 'a4') return [210,297];
+  return v.split('x').map(Number);
+}
+
+async function build() {
+  if (!S.srcBytes) return;
+  const [pwMM, phMM] = paperMM();
+  const PW = pwMM*MM, PH = phMM*MM, M = Math.max(0, +$('margin').value||0) * MM;
+  const k = S.k, b = S.bbox, sy = splitFromSlider();
+  // áreas em pontos, coordenadas PDF (origem embaixo)
+  const toPt = (px) => px / k;
+  const L = toPt(b.x0), R = toPt(b.x1+1);
+  const topY = S.pageH - toPt(b.y0), midY = S.pageH - toPt(sy), botY = S.pageH - toPt(b.y1+1);
+  const ov = 1; // 1pt de sobreposição para a linha da divisória aparecer nas duas
+  let parts = [
+    { left:L, right:R, top:topY, bottom:midY - ov },
+    { left:L, right:R, top:midY + ov, bottom:botY },
+  ];
+  if ($('swap').checked) parts.reverse();
+
+  const src = await PDFDocument.load(S.srcBytes);
+  const out = await PDFDocument.create();
+  const srcPage = src.getPage(0);
+  for (const p of parts) {
+    const emb = await out.embedPage(srcPage, { left:p.left, right:p.right, top:p.top, bottom:p.bottom });
+    const w = p.right-p.left, h = p.top-p.bottom;
+    const aw = PW-2*M, ah = PH-2*M;
+    let sc = Math.min(aw/w, ah/h);
+    if (!$('fill').checked) sc = Math.min(sc, 1);
+    const dw = w*sc, dh = h*sc;
+    const page = out.addPage([PW, PH]);
+    page.drawPage(emb, { x:(PW-dw)/2, y:PH-M-dh, width:dw, height:dh }); // centralizado, alinhado ao topo
+  }
+  outBytes = await out.save();
+  await renderPreviews();
+  $('print').disabled = $('download').disabled = false;
+  $('empty').style.display = 'none'; $('tip').hidden = false;
+}
+
+/* ---------- pré-visualização / impressão ---------- */
+let canvases = [];
+async function renderPreviews() {
+  const pdf = await pdfjs.getDocument({ data: outBytes.slice(), ...PDFOpts }).promise;
+  const [pwMM, phMM] = paperMM();
+  const host = $('previews'); host.innerHTML = ''; canvases = [];
+  for (let i=1; i<=pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const scale = (300/72); // 300 dpi
+    const vp = page.getViewport({ scale });
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,c.width,c.height);
+    await page.render({ canvasContext:g, canvas:c, viewport:vp }).promise;
+    canvases.push(c);
+    const wrap = document.createElement('div'); wrap.className = 'pv';
+    const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = `Etiqueta ${i} de ${pdf.numPages} · ${pwMM}×${phMM} mm`;
+    const view = document.createElement('canvas'); view.width = c.width; view.height = c.height;
+    view.getContext('2d').drawImage(c,0,0);
+    view.style.width = Math.min(300, pwMM*3) + 'px';
+    wrap.append(cap, view); host.append(wrap);
+  }
+}
+
+function schedule() { clearTimeout(renderTimer); renderTimer = setTimeout(() => build().catch(e => { console.error(e); msg('Erro ao gerar.'); }), 120); }
+$('size').onchange = () => { $('customRow').style.display = $('size').value === 'custom' ? 'flex' : 'none'; schedule(); };
+['cw','ch','margin','fill','swap'].forEach(id => $(id).oninput = schedule);
+$('split').oninput = () => { if (S.srcImg) drawAdjust(); schedule(); };
+
+$('print').onclick = () => {
+  if (!canvases.length) return;
+  const [pw, ph] = paperMM();
+  const area = $('printArea'); area.innerHTML = '';
+  let st = document.getElementById('pageStyle');
+  if (!st) { st = document.createElement('style'); st.id = 'pageStyle'; document.head.append(st); }
+  st.textContent = `@page { size:${pw}mm ${ph}mm; margin:0 }  @media print { html,body{margin:0;padding:0} .sheet{width:${pw}mm;height:${ph}mm} }`;
+  canvases.forEach(c => {
+    const s = document.createElement('div'); s.className = 'sheet';
+    const n = document.createElement('canvas'); n.width = c.width; n.height = c.height; n.getContext('2d').drawImage(c,0,0);
+    s.append(n); area.append(s);
+  });
+  window.print();
+};
+window.addEventListener('afterprint', () => { $('printArea').innerHTML = ''; });
+
+$('download').onclick = () => {
+  if (!outBytes) return;
+  const url = URL.createObjectURL(new Blob([outBytes], { type:'application/pdf' }));
+  const a = document.createElement('a'); a.href = url; a.download = `${S.name}-2-etiquetas.pdf`; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+};
+</script>
+</body>
+</html>
